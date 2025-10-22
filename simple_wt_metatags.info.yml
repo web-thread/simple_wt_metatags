@@ -1,6 +1,6 @@
 name: 'Simple WT Metatags'
 type: module
 description: 'Provides a UI to configure fields for meta description and Open Graph image tags on node and taxonomy term pages.'
-core_version_requirement: ^10 || ^11
+core_version_requirement: ^11.2
 package: 'SEO'
 configure: simple_wt_metatags.settings_form
