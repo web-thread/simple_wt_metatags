@@ -20,7 +20,7 @@ Unlike comprehensive SEO modules, Simple WT Metatags focuses specifically on the
 
 ## Requirements
 
-* Drupal 10 or 11
+* Drupal 11.2
 * Media (core module) - Required if using the Open Graph image functionality.
 
 ---
