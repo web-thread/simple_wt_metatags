@@ -1,0 +1,389 @@
+<?php
+
+/**
+ * @file
+ * Primary hook implementations for the Simple WT Metatags module.
+ * This module provides meta tags for individual node pages, taxonomy pages, and Views pages.
+ */
+
+use Drupal\Core\Routing\RouteMatchInterface;
+use Drupal\Core\Access\AccessResult;
+use Drupal\node\NodeInterface;
+use Drupal\media\MediaInterface;
+use Drupal\taxonomy\TermInterface;
+
+/**
+ * Implements hook_menu_local_tasks_alter().
+ *
+ * This is a simple example of how to check for your new permission.
+ * In a real scenario, you would use this in a form or controller to
+ * control access to a page or a specific action.
+ */
+function simple_wt_metatags_menu_local_tasks_alter(array &$data, $route_match) {
+  // Defensive check to prevent a TypeError if the argument is not an object.
+  if (!($route_match instanceof RouteMatchInterface)) {
+    return;
+  }
+  
+  // Check if the current user has the 'access simple wt metatags' permission.
+  // The machine name defined in the .permissions.yml file is used here.
+  if (!\Drupal::currentUser()->hasPermission('access simple wt metatags')) {
+    // If the user doesn't have the permission, we can remove a specific tab.
+    // This is just a demonstration. You would apply this logic to the relevant
+    // parts of your module, like a controller or form.
+    unset($data['tabs'][0]['simple_wt_metatags.settings']);
+  }
+}
+
+/**
+ * This is an example of an access check for a route.
+ *
+ * This function can be referenced in your module's .routing.yml file
+ * to control access to a specific route based on the custom permission.
+ *
+ * @param \Drupal\Core\Session\AccountInterface $account
+ * The current user account.
+ *
+ * @return \Drupal\Core\Access\AccessResultInterface
+ * The access result.
+ */
+function simple_wt_metatags_access_check(\Drupal\Core\Session\AccountInterface $account) {
+  // Return an allowed or forbidden access result based on the user's permission.
+  return AccessResult::allowedIf($account->hasPermission('access simple wt metatags'));
+}
+
+
+
+
+/**
+ * Implements hook_page_attachments_alter().
+ *
+ * Attaches meta description and Open Graph image tags to the page.
+ */
+function simple_wt_metatags_page_attachments_alter(array &$attachments) {
+  // Ensure the html_head array exists.
+  if (!isset($attachments['#attached']['html_head'])) {
+    $attachments['#attached']['html_head'] = [];
+  }
+
+  $config = \Drupal::config('simple_wt_metatags.settings');
+  $description_field_machine_name = $config->get('description_field_machine_name');
+  $og_image_field_machine_name = $config->get('og_image_field_machine_name');
+
+  // If no field machine names are configured, there's nothing to do.
+  if (empty($description_field_machine_name) && empty($og_image_field_machine_name)) {
+    return;
+  }
+
+  $current_route_match = \Drupal::service('current_route_match');
+  $entity_to_process = NULL; // Initialize a variable to hold the entity we'll process.
+
+  // --- Logic for Node Pages ---
+  // Check if we are on a canonical node page.
+  if ($current_route_match->getRouteName() === 'entity.node.canonical') {
+    $entity_to_process = $current_route_match->getParameter('node');
+  }
+  // --- Logic for Taxonomy Term Pages ---
+  // Check if we are on a canonical taxonomy term page or a Views page with a term ID.
+  elseif ($current_route_match->getRouteName() === 'entity.taxonomy_term.canonical' || strpos($current_route_match->getRouteName(), 'view.') === 0) {
+    // Attempt to get the taxonomy term from the route.
+    $term = $current_route_match->getParameter('taxonomy_term');
+    // If the parameter is not a term object, it might be a term ID in the URL.
+    if (!($term instanceof TermInterface)) {
+      $term_id = is_numeric($term) ? $term : NULL;
+      // For Views pages, the parameter might be the ID directly.
+      if (empty($term_id)) {
+        $parameters = $current_route_match->getParameters();
+        // Check for a numeric parameter that might be the taxonomy term ID.
+        foreach ($parameters as $parameter) {
+          if (is_numeric($parameter)) {
+            $term_id = $parameter;
+            break;
+          }
+        }
+      }
+      if ($term_id) {
+        $entity_to_process = \Drupal::entityTypeManager()->getStorage('taxonomy_term')->load($term_id);
+      }
+    } else {
+      $entity_to_process = $term;
+    }
+  }
+
+  // If a node or taxonomy term was found, add its meta tags.
+  if ($entity_to_process instanceof NodeInterface) {
+    _simple_wt_metatags_add_node_meta_tags($attachments, $entity_to_process, $description_field_machine_name, $og_image_field_machine_name);
+  }
+  elseif ($entity_to_process instanceof TermInterface) {
+    _simple_wt_metatags_add_term_meta_tags($attachments, $entity_to_process, $description_field_machine_name, $og_image_field_machine_name);
+  }
+}
+
+/**
+ * Helper function to add meta tags from a node.
+ *
+ * @param array $attachments
+ * The page attachments array.
+ * @param \Drupal\node\NodeInterface $node
+ * The node entity.
+ * @param string|null $description_field_machine_name
+ * The machine name of the field for the meta description.
+ * @param string|null $og_image_field_machine_name
+ * The machine name of the field for the Open Graph image.
+ */
+function _simple_wt_metatags_add_node_meta_tags(array &$attachments, NodeInterface $node, $description_field_machine_name, $og_image_field_machine_name) {
+  // Add meta description.
+  if (!empty($description_field_machine_name) && $node->hasField($description_field_machine_name)) {
+    $description_field = $node->get($description_field_machine_name);
+    if (!$description_field->isEmpty()) {
+      $description_text = $description_field->value;
+      if (isset($description_field->format)) {
+        // Prepare data for token replacement.
+        $token_data = ['node' => $node];
+        // Replace tokens using the token service.
+        $description_text = \Drupal::token()->replace($description_text, $token_data);
+        // Format the text using the text_formatter_manager service.
+        $description_text = \Drupal::service('text_formatter_manager')->format($description_text, $description_field->format);
+      }
+      $description_text = strip_tags($description_text);
+      $description_text_safe = \Drupal\Component\Utility\Xss::filter($description_text);
+
+      $attachments['#attached']['html_head'][] = [
+        [
+          '#tag' => 'meta',
+          '#attributes' => [
+            'name' => 'description',
+            'content' => $description_text_safe,
+          ],
+        ],
+        'simple_wt_metatags_description',
+      ];
+    }
+  }
+
+  // Add Open Graph image tags.
+  if (!empty($og_image_field_machine_name) && $node->hasField($og_image_field_machine_name)) {
+    $og_image_field = $node->get($og_image_field_machine_name);
+    if (!$og_image_field->isEmpty()) {
+      $media_item = $og_image_field->entity;
+      if ($media_item instanceof MediaInterface && $media_item->bundle() === 'image') {
+        $image_field = $media_item->get('field_media_image');
+        if (!$image_field->isEmpty()) {
+          $file_uri = $image_field->entity->getFileUri();
+
+          $file_url_generator = \Drupal::service('file_url_generator');
+          $image_url = $file_url_generator->generateAbsoluteString($file_uri);
+
+          $image_factory = \Drupal::service('image.factory');
+          $image = $image_factory->get($file_uri);
+          $width = $image->isValid() ? $image->getWidth() : NULL;
+          $height = $image->isValid() ? $image->getHeight() : NULL;
+
+          $alt_text = '';
+          if (isset($image_field->alt)) {
+              $alt_text = $image_field->alt;
+          } elseif ($media_item->hasField('field_media_image_alt') && !$media_item->get('field_media_image_alt')->isEmpty()) {
+              $alt_text = $media_item->get('field_media_image_alt')->value;
+          } elseif ($media_item->hasField('name') && !$media_item->get('name')->isEmpty()) {
+            $alt_text = $media_item->get('name')->value;
+          }
+
+          $attachments['#attached']['html_head'][] = [
+            [
+              '#tag' => 'meta',
+              '#attributes' => [
+                'property' => 'og:image',
+                'content' => $image_url,
+              ],
+            ],
+            'simple_wt_metatags_og_image',
+          ];
+
+          if (strpos($image_url, 'https://') === 0) {
+            $attachments['#attached']['html_head'][] = [
+              [
+                '#tag' => 'meta',
+                '#attributes' => [
+                  'property' => 'og:image:secure_url',
+                  'content' => $image_url,
+                ],
+              ],
+              'simple_wt_metatags_og_image_secure_url',
+            ];
+          }
+
+          if ($width) {
+            $attachments['#attached']['html_head'][] = [
+              [
+                '#tag' => 'meta',
+                '#attributes' => [
+                  'property' => 'og:image:width',
+                  'content' => $width,
+                ],
+              ],
+              'simple_wt_metatags_og_image_width',
+            ];
+          }
+          if ($height) {
+            $attachments['#attached']['html_head'][] = [
+              [
+                '#tag' => 'meta',
+                '#attributes' => [
+                  'property' => 'og:image:height',
+                  'content' => $height,
+                ],
+              ],
+              'simple_wt_metatags_og_image_height',
+            ];
+          }
+
+          if (!empty($alt_text)) {
+            $attachments['#attached']['html_head'][] = [
+              [
+                '#tag' => 'meta',
+                '#attributes' => [
+                  'property' => 'og:image:alt',
+                  'content' => \Drupal\Component\Utility\Xss::filter($alt_text),
+                ],
+              ],
+              'simple_wt_metatags_og_image_alt',
+            ];
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Helper function to add meta tags from a taxonomy term.
+ *
+ * @param array $attachments
+ * The page attachments array.
+ * @param \Drupal\taxonomy\TermInterface $term
+ * The taxonomy term entity.
+ * @param string|null $description_field_machine_name
+ * The machine name of the field for the meta description.
+ * @param string|null $og_image_field_machine_name
+ * The machine name of the field for the Open Graph image.
+ */
+function _simple_wt_metatags_add_term_meta_tags(array &$attachments, TermInterface $term, $description_field_machine_name, $og_image_field_machine_name) {
+  // Add meta description.
+  if (!empty($description_field_machine_name) && $term->hasField($description_field_machine_name)) {
+    $description_field = $term->get($description_field_machine_name);
+    if (!$description_field->isEmpty()) {
+      $description_text = $description_field->value;
+      if (isset($description_field->format)) {
+        $token_data = ['term' => $term];
+        $description_text = \Drupal::token()->replace($description_text, $token_data);
+        $description_text = \Drupal::service('text_formatter_manager')->format($description_text, $description_field->format);
+      }
+      $description_text = strip_tags($description_text);
+      $description_text_safe = \Drupal\Component\Utility\Xss::filter($description_text);
+
+      $attachments['#attached']['html_head'][] = [
+        [
+          '#tag' => 'meta',
+          '#attributes' => [
+            'name' => 'description',
+            'content' => $description_text_safe,
+          ],
+        ],
+        'simple_wt_metatags_description',
+      ];
+    }
+  }
+
+  // Add Open Graph image tags.
+  if (!empty($og_image_field_machine_name) && $term->hasField($og_image_field_machine_name)) {
+    $og_image_field = $term->get($og_image_field_machine_name);
+    if (!$og_image_field->isEmpty()) {
+      $media_item = $og_image_field->entity;
+      if ($media_item instanceof MediaInterface && $media_item->bundle() === 'image') {
+        $image_field = $media_item->get('field_media_image');
+        if (!$image_field->isEmpty()) {
+          $file_uri = $image_field->entity->getFileUri();
+
+          $file_url_generator = \Drupal::service('file_url_generator');
+          $image_url = $file_url_generator->generateAbsoluteString($file_uri);
+
+          $image_factory = \Drupal::service('image.factory');
+          $image = $image_factory->get($file_uri);
+          $width = $image->isValid() ? $image->getWidth() : NULL;
+          $height = $image->isValid() ? $image->getHeight() : NULL;
+          
+          $alt_text = '';
+          if (isset($image_field->alt)) {
+              $alt_text = $image_field->alt;
+          } elseif ($media_item->hasField('field_media_image_alt') && !$media_item->get('field_media_image_alt')->isEmpty()) {
+              $alt_text = $media_item->get('field_media_image_alt')->value;
+          } elseif ($media_item->hasField('name') && !$media_item->get('name')->isEmpty()) {
+            $alt_text = $media_item->get('name')->value;
+          }
+
+          $attachments['#attached']['html_head'][] = [
+            [
+              '#tag' => 'meta',
+              '#attributes' => [
+                'property' => 'og:image',
+                'content' => $image_url,
+              ],
+            ],
+            'simple_wt_metatags_og_image',
+          ];
+
+          if (strpos($image_url, 'https://') === 0) {
+            $attachments['#attached']['html_head'][] = [
+              [
+                '#tag' => 'meta',
+                '#attributes' => [
+                  'property' => 'og:image:secure_url',
+                  'content' => $image_url,
+                ],
+              ],
+              'simple_wt_metatags_og_image_secure_url',
+            ];
+          }
+
+          if ($width) {
+            $attachments['#attached']['html_head'][] = [
+              [
+                '#tag' => 'meta',
+                '#attributes' => [
+                  'property' => 'og:image:width',
+                  'content' => $width,
+                ],
+              ],
+              'simple_wt_metatags_og_image_width',
+            ];
+          }
+          if ($height) {
+            $attachments['#attached']['html_head'][] = [
+              [
+                '#tag' => 'meta',
+                '#attributes' => [
+                  'property' => 'og:image:height',
+                  'content' => $height,
+                ],
+              ],
+              'simple_wt_metatags_og_image_height',
+            ];
+          }
+
+          if (!empty($alt_text)) {
+            $attachments['#attached']['html_head'][] = [
+              [
+                '#tag' => 'meta',
+                '#attributes' => [
+                  'property' => 'og:image:alt',
+                  'content' => \Drupal\Component\Utility\Xss::filter($alt_text),
+                ],
+              ],
+              'simple_wt_metatags_og_image_alt',
+            ];
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+# This file defines the custom permissions for your module.
+# The keys (e.g., 'access simple wt metatags') are the machine names for the permissions.
+# These will be used for checking permissions in your code.
+access simple wt metatags:
+  title: 'Access simple wt metatags settings'
+  description: 'Allows users to view and change the simple wt metatags settings.'
+  # This option is useful for permissions that grant access to administrative pages.
+  restrict access: true

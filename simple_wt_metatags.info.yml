@@ -1,0 +1,6 @@
+name: 'Simple WT Metatags'
+type: module
+description: 'Provides a UI to configure custom fields for meta description and Open Graph image tags on node and Views pages.'
+core_version_requirement: ^10 || ^11
+package: 'SEO'
+configure: simple_wt_metatags.settings_form

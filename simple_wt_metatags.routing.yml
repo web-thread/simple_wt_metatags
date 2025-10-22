@@ -1,0 +1,7 @@
+simple_wt_metatags.settings_form:
+  path: '/admin/config/search/simple-wt-metatags'
+  defaults:
+    _form: '\Drupal\simple_wt_metatags\Form\SettingsForm'
+    _title: 'Simple WT Metatags Settings'
+  requirements:
+    _permission: 'access simple wt metatags'
