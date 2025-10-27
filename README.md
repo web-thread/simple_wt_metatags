@@ -10,7 +10,7 @@ Unlike comprehensive SEO modules, Simple WT Metatags focuses specifically on the
 
 ## Features
 
-* **Configurable Meta Description:** Specify a text field (e.g., `field_summary`, `body`) on your node content types and taxonomy vocabularies to serve as the source for the HTML `<meta name="description">` tag.
+* **Configurable Meta Description:** Specify a text field (e.g., `field_summary`) on your node content types and taxonomy vocabularies to serve as the source for the HTML `<meta name="description">` tag.
 * **Configurable Open Graph Image:** Select an image media reference field (e.g., `field_featured_image`) on your node content types and taxonomy vocabularies to be used for the Open Graph image (`<meta property="og:image">`).
 * **Generates Related OG Tags:** Automatically creates related tags for the image, including `og:image:width`, `og:image:height`, `og:image:secure_url`, and `og:image:alt`.
 * **Token Support:** The meta description field supports Drupal tokens, allowing for dynamic content.
@@ -47,7 +47,7 @@ Unlike comprehensive SEO modules, Simple WT Metatags focuses specifically on the
 
 2.  Configure the fields:
     * **Meta Description Field Machine Name:**
-        Enter the **machine name** of the text field (e.g., `field_summary`, `body`) you wish to use for the global meta description tag. This field should be present on your node content types and taxonomy vocabularies.
+        Enter the **machine name** of the text field (e.g., `field_summary`) you wish to use for the global meta description tag. This field should be present on your node content types and taxonomy vocabularies.
     * **Open Graph Image Field Machine Name:**
         Enter the **machine name** of an **image media reference field** (e.g., `field_featured_image`). This field must reference a media entity of bundle type 'Image'.
 
